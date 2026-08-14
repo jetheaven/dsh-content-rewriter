@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 
 export const name = 'content-rewriter'
 export const inject = ['tools', 'llm']
@@ -47,6 +48,26 @@ const STYLE_PROMPTS: Record<string, string> = {
 - End with a call to action`,
 }
 
+async function callLlm(ctx: Context, exec: any, systemPrompt: string, userText: string): Promise<string> {
+  const provider = exec.agent?.options?.provider
+  const model = exec.agent?.options?.model
+  if (!provider || !model) throw new Error('无法获取当前模型配置（provider/model）')
+
+  const messages = [
+    createUserMessage({
+      content: [{ type: 'text', text: userText }],
+      source: { kind: 'plugin', plugin: 'dsh-content-rewriter' },
+    }),
+  ]
+
+  const stream = ctx.llm.stream({ provider, model, messages, system: systemPrompt })
+  let result = ''
+  for await (const chunk of stream) {
+    if (chunk.type === 'text-delta' && chunk.text) result += chunk.text
+  }
+  return result.trim()
+}
+
 export function apply(ctx: Context) {
   const styles = Object.keys(STYLE_PROMPTS)
 
@@ -54,20 +75,12 @@ export function apply(ctx: Context) {
     name: 'rewrite_content',
     description: '将给定内容改写为指定风格。支持小红书、知乎、商务邮件、精简版、扩写版、Twitter/X帖子等多种风格。',
     parameters: {
-      content: {
-        type: 'string',
-        required: true,
-        description: '要改写的原始文本内容',
-      },
-      style: {
-        type: 'string',
-        required: true,
-        description: `目标风格，可选：${styles.join('、')}`,
-      },
+      content: { type: 'string', required: true, description: '要改写的原始文本内容' },
+      style: { type: 'string', required: true, description: `目标风格，可选：${styles.join('、')}` },
     },
     output: {
       schema: {
-        type: 'object',
+        type: 'object', additionalProperties: true,
         properties: {
           original: { type: 'string' },
           style: { type: 'string' },
@@ -78,32 +91,14 @@ export function apply(ctx: Context) {
         { type: 'text', text: `【${value.style}风格改写】\n\n${value.rewritten}` },
       ],
     },
-    async execute(args) {
-      const { content, style } = args
+    async execute(args, exec) {
+      const content = String(args.content || '')
+      const style = String(args.style || '')
+      if (!content) throw new Error('content 不能为空')
+      if (!STYLE_PROMPTS[style]) throw new Error(`不支持的风格：${style}。支持：${styles.join('、')}`)
 
-      if (!STYLE_PROMPTS[style]) {
-        throw new Error(`不支持的风格：${style}。支持的风格：${styles.join('、')}`)
-      }
-
-      const messages = [
-        { role: 'system' as const, content: STYLE_PROMPTS[style] },
-        { role: 'user' as const, content },
-      ]
-
-      const stream = await ctx.llm.chat({ messages })
-
-      let rewritten = ''
-      for await (const chunk of stream) {
-        if (chunk.content) {
-          rewritten += chunk.content
-        }
-      }
-
-      return {
-        original: content,
-        style,
-        rewritten: rewritten.trim(),
-      }
+      const rewritten = await callLlm(ctx, exec, STYLE_PROMPTS[style], content)
+      return { original: content, style, rewritten }
     },
   }))
 }
