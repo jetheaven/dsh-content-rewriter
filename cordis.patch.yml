@@ -1,0 +1,3 @@
+- insert:
+  - id: content-rewriter
+    name: dsh-content-rewriter

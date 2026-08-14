@@ -1,0 +1,29 @@
+{
+  "name": "dsh-content-rewriter",
+  "version": "0.1.0",
+  "description": "一键将内容改写为多种风格：小红书、知乎、商务邮件、精简版、扩写版、Twitter/X",
+  "type": "module",
+  "main": "index.js",
+  "files": ["index.js", "cordis.patch.yml"],
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-tools": "*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-tools": "*",
+    "typescript": "^5.5.0"
+  },
+  "keywords": ["dsh-plugin", "content", "rewrite", "xiaohongshu", "social-media"],
+  "license": "MIT"
+}
